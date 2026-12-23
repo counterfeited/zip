@@ -103,40 +103,69 @@ public sealed class FfmpegService
         return code == 0 ? outPath : throw new InvalidOperationException(Tail(err));
     }
 
-    public async Task<ExportResult> ExportAsync(MediaInfo info, IReadOnlyList<CutSegment> segments, ExportOptions o,
+    private async Task<string?> ConcatAsync(IReadOnlyList<string> files, string target, string temp, CancellationToken ct)
+    {
+        var list = Path.Combine(temp, $"list{Guid.NewGuid():N}.txt");
+        File.WriteAllLines(list, files.Select(p => "file '" + p.Replace("\\", "/").Replace("'", "'\\''") + "'"));
+        var (code, _, err) = await RunAsync(FfmpegPath!, new[] { "-hide_banner", "-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", target }, null, ct);
+        return code == 0 ? null : Tail(err);
+    }
+
+    public async Task<ExportResult> ExportAsync(IReadOnlyList<(MediaInfo info, double offset)> sources, IReadOnlyList<CutSegment> segments, ExportOptions o,
         IProgress<(double fraction, string text)> progress, CancellationToken ct)
     {
-        var folder = o.OutputFolder ?? Path.GetDirectoryName(info.Path)!;
+        var first = sources[0].info;
+        var folder = o.OutputFolder ?? Path.GetDirectoryName(first.Path)!;
         Directory.CreateDirectory(folder);
-        var ext = OutputExtension(info, o);
-        var baseName = Path.GetFileNameWithoutExtension(info.Path);
+        var ext = OutputExtension(first, o);
+        var baseName = Path.GetFileNameWithoutExtension(first.Path);
         var temp = Path.Combine(Path.GetTempPath(), "FlowCut", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         var produced = new List<string>();
         try
         {
-            int n = segments.Count;
-            bool merge = o.Merge && n > 1;
+            var jobs = segments.Select(seg => (seg, pieces: sources
+                .Select(s => (s.info, start: Math.Max(seg.Start, s.offset) - s.offset, end: Math.Min(seg.End, s.offset + s.info.Duration) - s.offset))
+                .Where(p => p.end - p.start > 0.001).ToList())).ToList();
+            int total = jobs.Sum(j => j.pieces.Count), done = 0;
+            bool merge = o.Merge && total > 1;
+            bool anyFx = segments.Any(s => s.Fx?.NeedsEncode == true);
+            var baseMode = merge && anyFx ? CutMode.FrameAccurate : o.Mode;
             var parts = new List<string>();
-            for (int i = 0; i < n; i++)
+            for (int i = 0; i < jobs.Count; i++)
             {
-                var seg = segments[i];
-                var target = merge ? Path.Combine(temp, $"part{i:000}.{ext}")
-                    : Unique(Path.Combine(folder, $"{baseName}-{FileTime(seg.Start)}-{FileTime(seg.End)}.{ext}"));
-                int idx = i;
-                var sub = new Progress<double>(f => progress.Report(((idx + f) / n, $"Exporting segment {idx + 1} of {n}…")));
-                var err = await CutOneAsync(info, o, seg, target, temp, sub, ct);
-                if (err != null) return new ExportResult(produced, err, false);
-                (merge ? parts : produced).Add(target);
+                var (seg, pieces) = jobs[i];
+                var so = o.With(seg.Fx ?? new Extras(), baseMode);
+                bool join = pieces.Count > 1;
+                var files = new List<string>();
+                for (int k = 0; k < pieces.Count; k++)
+                {
+                    var p = pieces[k];
+                    var target = merge || join ? Path.Combine(temp, $"part{i:000}-{k:00}.{ext}")
+                        : Unique(Path.Combine(folder, $"{baseName}-{FileTime(seg.Start)}-{FileTime(seg.End)}.{ext}"));
+                    int idx = done;
+                    var sub = new Progress<double>(f => progress.Report(((idx + f) / total, $"Exporting part {idx + 1} of {total}…")));
+                    var err = await CutOneAsync(p.info, so, new CutSegment(p.start, p.end), target, temp, sub, ct);
+                    if (err != null) return new ExportResult(produced, err, false);
+                    files.Add(target);
+                    done++;
+                }
+                if (merge) parts.AddRange(files);
+                else if (join)
+                {
+                    var target = Unique(Path.Combine(folder, $"{baseName}-{FileTime(seg.Start)}-{FileTime(seg.End)}.{ext}"));
+                    var err = await ConcatAsync(files, target, temp, ct);
+                    if (err != null) return new ExportResult(produced, err, false);
+                    produced.Add(target);
+                }
+                else produced.Add(files[0]);
             }
             if (merge)
             {
                 progress.Report((0.98, "Joining segments…"));
-                var list = Path.Combine(temp, "list.txt");
-                File.WriteAllLines(list, parts.Select(p => "file '" + p.Replace("\\", "/").Replace("'", "'\\''") + "'"));
                 var final = Unique(Path.Combine(folder, $"{baseName}-merged.{ext}"));
-                var (code, _, err) = await RunAsync(FfmpegPath!, new[] { "-hide_banner", "-y", "-f", "concat", "-safe", "0", "-i", list, "-c", "copy", final }, null, ct);
-                if (code != 0) return new ExportResult(produced, Tail(err), false);
+                var err = await ConcatAsync(parts, final, temp, ct);
+                if (err != null) return new ExportResult(produced, err, false);
                 produced.Add(final);
             }
             progress.Report((1, "Done"));
@@ -177,6 +206,14 @@ public sealed class FfmpegService
         return info.Container == "mkv" ? "mkv" : "mp4";
     }
 
+    private static string Obscure(Region r, int n, string filter)
+    {
+        if (r.Full) return filter;
+        string X = Inv(r.X), Y = Inv(r.Y), W = Inv(r.W), H = Inv(r.H);
+        return $"split[a{n}][b{n}];[b{n}]crop=w=trunc(iw*{W}/2)*2:h=trunc(ih*{H}/2)*2:x=trunc(iw*{X}/2)*2:y=trunc(ih*{Y}/2)*2,{filter}[c{n}];"
+             + $"[a{n}][c{n}]overlay=x=trunc(W*{X}/2)*2:y=trunc(H*{Y}/2)*2";
+    }
+
     internal List<string> BuildArgs(MediaInfo info, ExportOptions o, double start, double end, string outPath, string tempDir, bool useHw)
     {
         var a = new List<string>();
@@ -203,6 +240,9 @@ public sealed class FfmpegService
         if (music) A("-stream_loop", "-1", "-i", x.MusicPath!);
 
         var vf = new List<string>();
+        if (o.FitWidth > 0 && (info.Width != o.FitWidth || info.Height != o.FitHeight))
+            vf.Add($"scale={o.FitWidth}:{o.FitHeight}:force_original_aspect_ratio=decrease,pad={o.FitWidth}:{o.FitHeight}:(ow-iw)/2:(oh-ih)/2,setsar=1");
+        if (o.FitFps > 0 && Math.Abs(info.Fps - o.FitFps) > 0.01) vf.Add($"fps={Inv(o.FitFps)}");
         if (x.HasLook)
         {
             if (Math.Abs(x.Brightness) > .001 || Math.Abs(x.Contrast - 1) > .001 || Math.Abs(x.Saturation - 1) > .001)
@@ -212,6 +252,14 @@ public sealed class FfmpegService
         if (x.FlipH) vf.Add("hflip");
         if (x.FlipV) vf.Add("vflip");
         if (x.Rotate is 90 or 180 or 270) vf.Add(x.Rotate switch { 90 => "transpose=1", 180 => "hflip,vflip", _ => "transpose=2" });
+        bool turned = x.Rotate is 90 or 270;
+        double frameH = Math.Max(1, o.FitHeight > 0 ? (turned ? o.FitWidth : o.FitHeight) : turned ? info.Width : info.Height);
+        if (x.Blur.On) vf.Add(Obscure(x.Blur, 1, $"gblur=sigma={Inv(Math.Max(1, x.Blur.Strength / 100 * frameH * 0.03))}"));
+        if (x.Pixelate.On)
+        {
+            int f = Math.Max(2, (int)Math.Round(x.Pixelate.Strength / 100 * frameH * 0.06));
+            vf.Add(Obscure(x.Pixelate, 2, $"pixelize=w={f}:h={f}"));
+        }
         if (x.HasText)
         {
             var tf = Path.Combine(tempDir, "overlay.txt");

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using FlowCut.Controls;
 using FlowCut.Models;
 using FlowCut.Services;
 using Microsoft.Graphics.Canvas;
@@ -49,17 +50,26 @@ public sealed partial class MainWindow : Window
     private string? _lastOutput, _musicPath, _outputFolder;
     private CutMode _mode = CutMode.Lossless;
     private bool _ready, _busy, _syncingSelection;
-    private bool _userMute, _look, _dragging;
+    private bool _userMute, _look, _dragging, _asking, _loadingFx;
+    private CutSegment? _activeSeg;
+    private int _partIdx;
+    private readonly List<string> _askQueue = [];
+    private readonly Region _blur = new(), _pixel = new();
+    private RegionBox _blurBox = null!, _pixelBox = null!;
     private double _overlayX = 0.5, _overlayY = 0.88;
     private Extras? _fx;
-    private CanvasRenderTarget? _frame;
+    private CanvasRenderTarget? _frame, _small;
+    private GaussianBlurEffect? _blurFx;
+    private ScaleEffect? _pixDown, _pixUp;
+    private float _pixelFactor;
     private readonly object _frameLock = new();
     private Windows.Foundation.Point _grab;
 
     private bool Advanced => _settings.AdvancedMode;
     private nint Hwnd => WinRT.Interop.WindowNative.GetWindowHandle(this);
     private string SaveLabel => _mode == CutMode.Lossless ? "Save a copy" : "Save a copy (exact)";
-    private double Pos => _mp.PlaybackSession.Position.TotalSeconds;
+    private double LocalPos => _mp.PlaybackSession.Position.TotalSeconds;
+    private double Pos => _clip is { } c && _partIdx < c.Parts.Count ? c.Parts[_partIdx].Offset + LocalPos : LocalPos;
     private bool IsPlaying => _mp.PlaybackSession.PlaybackState == MediaPlaybackState.Playing;
 
     public MainWindow(string[] files)
@@ -78,12 +88,16 @@ public sealed partial class MainWindow : Window
         try { AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "FlowCut.ico")); } catch { }
 
         Player.SetMediaPlayer(_mp);
+        _blurBox = new RegionBox(_blur, OverlayLayer, Windows.UI.Color.FromArgb(255, 0x4C, 0xC2, 0xFF), OnRegionChanged);
+        _pixelBox = new RegionBox(_pixel, OverlayLayer, Windows.UI.Color.FromArgb(255, 0xFF, 0x86, 0x45), OnRegionChanged);
+        OverlayLayer.Children.Insert(0, _blurBox);
+        OverlayLayer.Children.Insert(0, _pixelBox);
         Timeline.Segments = _segs;
         SegmentList.ItemsSource = _segs;
         if ((_outputFolder = _settings.OutputFolder) != null) FolderText.Text = _outputFolder;
 
         Timeline.SeekRequested += SeekTo;
-        Timeline.SelectionChanged += s => { _syncingSelection = true; SegmentList.SelectedItem = s; _syncingSelection = false; };
+        Timeline.SelectionChanged += s => { _syncingSelection = true; SegmentList.SelectedItem = s; _syncingSelection = false; LoadFx(s); };
         Timeline.SegmentEdited += UpdateExportState;
         _segs.CollectionChanged += (_, _) => { SegmentsHeader.Text = $"Segments ({_segs.Count})"; UpdateExportState(); };
 
@@ -96,7 +110,14 @@ public sealed partial class MainWindow : Window
         _batchTimer.IsRepeating = false;
         _batchTimer.Tick += (_, _) => FlushIncoming();
         _mp.PlaybackSession.PlaybackStateChanged += (_, _) => DispatcherQueue.TryEnqueue(OnPlayState);
-        _mp.MediaOpened += (_, _) => DispatcherQueue.TryEnqueue(() => { if (_pendingSeek is double p) { _pendingSeek = null; SeekTo(p); } });
+        _mp.MediaOpened += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_pendingSeek is double p) { _pendingSeek = null; _mp.PlaybackSession.Position = TimeSpan.FromSeconds(p); if (_info != null) ShowPosition(Pos); }
+        });
+        _mp.MediaEnded += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_clip is { } c && _partIdx < c.Parts.Count - 1) SetPart(_partIdx + 1, 0, true);
+        });
         _mp.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() => Toast(InfoBarSeverity.Warning, "This video can't be previewed, but you can still cut it."));
 
         _mp.VideoFrameAvailable += (_, _) => OnFrame();
@@ -126,11 +147,22 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    public void Receive(string[] paths)
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(nint hwnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsIconic(nint hwnd);
+
+    private void BringToFront()
     {
         AppWindow.Show();
-        (AppWindow.Presenter as OverlappedPresenter)?.Restore();
+        if (IsIconic(Hwnd)) (AppWindow.Presenter as OverlappedPresenter)?.Restore();
         Activate();
+        SetForegroundWindow(Hwnd);
+    }
+
+    public void Receive(string[] paths)
+    {
+        BringToFront();
         _incoming.AddRange(paths);
         _batchTimer.Stop();
         _batchTimer.Start();
@@ -141,7 +173,7 @@ public sealed partial class MainWindow : Window
         if (!_started || _incoming.Count == 0) return;
         var files = _incoming.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).Order(NaturalOrder).ToList();
         _incoming.Clear();
-        OpenFiles(files);
+        RequestOpen(files);
     }
 
     private async Task InitFfmpegAsync()
@@ -182,7 +214,7 @@ public sealed partial class MainWindow : Window
         var v = adv ? Visibility.Visible : Visibility.Collapsed;
         AdvancedCommands.Visibility = Inspector.Visibility = FrameControls.Visibility = ZoomPanel.Visibility = v;
         SimpleSave.Visibility = adv || _info == null ? Visibility.Collapsed : Visibility.Visible;
-        DeleteButton.Visibility = _info == null ? Visibility.Collapsed : Visibility.Visible;
+        DeleteButton.Visibility = _info == null || _clip?.IsProject == true ? Visibility.Collapsed : Visibility.Visible;
         InspectorColumn.Width = adv ? GridLength.Auto : new GridLength(0);
         Timeline.Compact = !adv;
         Timeline.ShowKeyframes = adv && KeyframesToggle.IsChecked == true;
@@ -233,7 +265,7 @@ public sealed partial class MainWindow : Window
         WinRT.Interop.InitializeWithWindow.Initialize(picker, Hwnd);
         foreach (var ext in MediaExts) picker.FileTypeFilter.Add(ext);
         var files = await picker.PickMultipleFilesAsync();
-        if (files.Count > 0) OpenFiles(files.Select(f => f.Path));
+        if (files.Count > 0) RequestOpen(files.Select(f => f.Path));
     }
 
     private static bool HasFiles(DragEventArgs e) => e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems);
@@ -247,7 +279,35 @@ public sealed partial class MainWindow : Window
     private async void Root_Drop(object sender, DragEventArgs e)
     {
         if (!HasFiles(e)) return;
-        OpenFiles((await e.DataView.GetStorageItemsAsync()).OfType<StorageFile>().Select(f => f.Path));
+        RequestOpen((await e.DataView.GetStorageItemsAsync()).OfType<StorageFile>().Select(f => f.Path));
+    }
+
+    private async void RequestOpen(IEnumerable<string> paths)
+    {
+        var files = paths.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).Order(NaturalOrder).ToList();
+        if (files.Count == 0) return;
+        if (_clip == null || Tabs.TabItems.Count == 0) { OpenFiles(files); return; }
+        if (files.All(f => FindTab(f) != null)) { OpenFiles(files); return; }
+        if (_asking) { _askQueue.AddRange(files); return; }
+
+        _asking = true;
+        BringToFront();
+        try
+        {
+            var name = files.Count == 1 ? Path.GetFileName(files[0]) : $"{files.Count} videos";
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Root.XamlRoot, Title = "Open " + name,
+                Content = $"Open in a new tab, or add to {Path.GetFileName(_clip.Path)} as one project?",
+                PrimaryButtonText = "New tab", SecondaryButtonText = "Add to project", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary
+            };
+            var result = await dialog.ShowAsync();
+            if (result == ContentDialogResult.Primary) OpenFiles(files);
+            else if (result == ContentDialogResult.Secondary) await AddToProjectAsync(files);
+        }
+        finally { _asking = false; }
+
+        if (_askQueue.Count > 0) { var more = _askQueue.ToList(); _askQueue.Clear(); RequestOpen(more); }
     }
 
     private IEnumerable<TabViewItem> TabList => Tabs.TabItems.Cast<TabViewItem>();
@@ -301,6 +361,8 @@ public sealed partial class MainWindow : Window
         _segs.Clear();
         Timeline.Keyframes = []; Timeline.Selected = null; Timeline.Position = 0;
         EmptyState.Visibility = Visibility.Visible;
+        ProjectCard.Visibility = Visibility.Collapsed;
+        _partIdx = 0;
         TitleText.Text = AppWindow.Title = "FlowCut";
         TimeText.Text = "00:00:00.000 / 00:00:00.000";
         PrevEdge.Visibility = NextEdge.Visibility = Visibility.Collapsed;
@@ -336,30 +398,31 @@ public sealed partial class MainWindow : Window
         {
             if (!_ff.Available) { await InitFfmpegAsync(); if (!_ff.Available) return; }
             bool fresh = clip.Info == null;
-            var fileTask = StorageFile.GetFileFromPathAsync(clip.Path).AsTask();
-            clip.Info ??= await _ff.ProbeAsync(clip.Path);
-            var file = await fileTask;
+            var info = fresh ? await ProbeAllAsync(clip) : clip.Info!;
             if (token != _activation) return;
+            _info = info;
 
-            var info = _info = clip.Info;
+            var (idx, local) = clip.Locate(clip.Position);
+            _partIdx = idx;
             var old = _mp.Source as IDisposable;
-            _pendingSeek = clip.Position;
-            _mp.Source = MediaSource.CreateFromStorageFile(file);
+            _pendingSeek = local;
+            _mp.Source = MediaSource.CreateFromStorageFile(await StorageFile.GetFileFromPathAsync(clip.Parts[idx].Path));
             old?.Dispose();
+            if (token != _activation) return;
 
             EmptyState.Visibility = Visibility.Collapsed;
             Notice.IsOpen = false;
-            TitleText.Text = Path.GetFileName(clip.Path);
-            AppWindow.Title = TitleText.Text + " - FlowCut";
             Timeline.Duration = info.Duration; Timeline.Fps = info.Fps; Timeline.Zoom = 1; ZoomSlider.Value = 1;
             _segs.Clear();
             if (fresh) clip.Segments = [new CutSegment(0, info.Duration)];
             foreach (var seg in clip.Segments) _segs.Add(seg);
             Timeline.Selected = clip.Selected ?? _segs.FirstOrDefault();
             _keyframes = clip.Keyframes; Timeline.Keyframes = _keyframes;
+            LoadFx(Timeline.Selected);
             ShowPosition(clip.Position);
+            ShowClipTitle(clip);
             ApplyMode();
-            if (_keyframes.Length == 0) _ = ScanKeyframesAsync(clip);
+            if (clip.Parts.Any(p => p.Keyframes.Length == 0)) _ = ScanKeyframesAsync(clip);
             _ = UpdateNavAsync(clip);
             Defocus();
         }
@@ -374,15 +437,131 @@ public sealed partial class MainWindow : Window
 
     private async Task ScanKeyframesAsync(Clip clip)
     {
-        _scanCts = new CancellationTokenSource();
+        var cts = _scanCts = new CancellationTokenSource();
         try
         {
-            var k = await _ff.KeyframesAsync(clip.Path, _scanCts.Token);
-            clip.Keyframes = k;
-            if (_clip != clip) return;
-            _keyframes = k; Timeline.Keyframes = k;
+            foreach (var part in clip.Parts.ToList())
+            {
+                if (part.Keyframes.Length > 0) continue;
+                part.Keyframes = await _ff.KeyframesAsync(part.Path, cts.Token);
+                if (!clip.Parts.Contains(part)) continue;
+                clip.Relayout();
+                if (_clip != clip) return;
+                _keyframes = clip.Keyframes; Timeline.Keyframes = _keyframes;
+            }
         }
         catch { }
+    }
+
+    private async Task<MediaInfo> ProbeAllAsync(Clip clip)
+    {
+        foreach (var part in clip.Parts.Where(p => p.Info == null).ToList()) part.Info = await _ff.ProbeAsync(part.Path);
+        return clip.Relayout();
+    }
+
+    private void SetPart(int idx, double local, bool play)
+    {
+        if (_clip == null) return;
+        _partIdx = idx;
+        var old = _mp.Source as IDisposable;
+        _pendingSeek = local;
+        _mp.Source = MediaSource.CreateFromUri(new Uri(_clip.Parts[idx].Path));
+        old?.Dispose();
+        if (play) _mp.Play();
+    }
+
+    private void ShowClipTitle(Clip clip)
+    {
+        var name = Path.GetFileName(clip.Path) + (clip.IsProject ? $" +{clip.Parts.Count - 1}" : "");
+        TitleText.Text = name;
+        AppWindow.Title = name + " - FlowCut";
+        if (TabList.FirstOrDefault(t => t.Tag == clip) is { } tab) tab.Header = name;
+        DeleteButton.Visibility = clip.IsProject ? Visibility.Collapsed : Visibility.Visible;
+        RebuildProject(clip);
+    }
+
+    private void RebuildProject(Clip clip)
+    {
+        ProjectCard.Visibility = clip.IsProject ? Visibility.Visible : Visibility.Collapsed;
+        ProjectList.Children.Clear();
+        for (int i = 0; i < clip.Parts.Count; i++)
+        {
+            var part = clip.Parts[i];
+            var row = new Grid { ColumnSpacing = 4, Padding = new Thickness(0, 2, 0, 2) };
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            for (int c = 0; c < 3; c++) row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = Path.GetFileName(part.Path), TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock { Text = Fmt.Time(part.Duration, false), Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], Opacity = 0.7 });
+            row.Children.Add(text);
+            Button B(string glyph, int col, string tip, bool enabled, Action act)
+            {
+                var b = new Button { Content = new FontIcon { Glyph = glyph, FontSize = 12 }, Style = (Style)Application.Current.Resources["SubtleButtonStyle"], IsEnabled = enabled };
+                ToolTipService.SetToolTip(b, tip);
+                b.Click += (_, _) => act();
+                Grid.SetColumn(b, col); row.Children.Add(b);
+                return b;
+            }
+            int at = i;
+            B("\uE70E", 1, "Move up", i > 0, () => MovePart(clip, at, -1));
+            B("\uE70D", 2, "Move down", i < clip.Parts.Count - 1, () => MovePart(clip, at, 1));
+            B("\uE74D", 3, "Remove from project", true, () => RemovePart(clip, part));
+            ProjectList.Children.Add(row);
+        }
+    }
+
+    private async Task AddToProjectAsync(IReadOnlyList<string> files)
+    {
+        if (_clip is not { } clip || _info == null) return;
+        if (_busy) { Toast(InfoBarSeverity.Warning, "Wait for the export to finish first"); return; }
+        double old = clip.Total;
+        foreach (var f in files)
+        {
+            var part = new Part(f);
+            try { part.Info = await _ff.ProbeAsync(f); }
+            catch (Exception ex) { await ShowError("Couldn't add " + Path.GetFileName(f), ex.Message); continue; }
+            if (_clip != clip) return;
+            clip.Parts.Add(part);
+        }
+        if (clip.Parts.Any(p => p.Info == null)) return;
+        _info = clip.Relayout();
+        foreach (var seg in _segs.Where(s => s.End >= old - 0.01)) seg.End = _info.Duration;
+        Timeline.Duration = _info.Duration;
+        _keyframes = clip.Keyframes; Timeline.Keyframes = _keyframes;
+        Timeline.Redraw();
+        ShowClipTitle(clip);
+        ShowPosition(Pos);
+        UpdateExtras();
+        _ = ScanKeyframesAsync(clip);
+        Toast(InfoBarSeverity.Success, $"Added to project. {clip.Parts.Count} videos, {Fmt.Time(clip.Total, false)}");
+    }
+
+    private void MovePart(Clip clip, int index, int dir)
+    {
+        (clip.Parts[index], clip.Parts[index + dir]) = (clip.Parts[index + dir], clip.Parts[index]);
+        ProjectChanged(clip);
+    }
+
+    private void RemovePart(Clip clip, Part part)
+    {
+        if (clip.Parts.Count < 2) return;
+        clip.Parts.Remove(part);
+        ProjectChanged(clip);
+    }
+
+    private void ProjectChanged(Clip clip)
+    {
+        _info = clip.Relayout();
+        _segs.Clear();
+        _segs.Add(new CutSegment(0, _info.Duration));
+        Timeline.Selected = _segs[0];
+        Timeline.Duration = _info.Duration;
+        _keyframes = clip.Keyframes; Timeline.Keyframes = _keyframes;
+        _mp.Pause();
+        SetPart(0, 0, false);
+        ShowClipTitle(clip);
+        ShowPosition(0);
+        UpdateExtras();
     }
 
     private async Task UpdateNavAsync(Clip clip)
@@ -461,7 +640,7 @@ public sealed partial class MainWindow : Window
         double pos = Pos;
         if (IsPlaying && _playUntil is double until && pos >= until - 0.02)
         {
-            _mp.Pause(); _mp.PlaybackSession.Position = TimeSpan.FromSeconds(until); pos = until; _playUntil = null;
+            _mp.Pause(); _playUntil = null; SeekTo(until); pos = until;
         }
         ShowPosition(pos);
     }
@@ -470,8 +649,9 @@ public sealed partial class MainWindow : Window
     {
         Timeline.Position = t;
         TimeText.Text = $"{Fmt.Time(t)} / {Fmt.Time(_info!.Duration, false)}";
+        if (Advanced && _info != null && _segs.LastOrDefault(s => t >= s.Start && t <= s.End) != _activeSeg) RefreshPreviewEffects();
         UpdateFade(t);
-        if (_look) LookCanvas.Invalidate();
+        if (_look && !IsPlaying) LookCanvas.Invalidate();
     }
 
     private void UpdateFade(double t)
@@ -490,7 +670,9 @@ public sealed partial class MainWindow : Window
     {
         if (_info == null) return;
         t = Math.Clamp(t, 0, _info.Duration);
-        _mp.PlaybackSession.Position = TimeSpan.FromSeconds(t);
+        var (idx, local) = _clip is { } c ? c.Locate(t) : (0, t);
+        if (idx != _partIdx) SetPart(idx, local, IsPlaying);
+        else _mp.PlaybackSession.Position = TimeSpan.FromSeconds(local);
         ShowPosition(t);
     }
 
@@ -545,7 +727,7 @@ public sealed partial class MainWindow : Window
         MuteIcon.Glyph = _userMute ? "" : "";
         Defocus();
     }
-    private void ApplyMute() => _mp.IsMuted = _userMute || (Advanced && MuteSwitch.IsOn);
+    private void ApplyMute() => _mp.IsMuted = _userMute || (Advanced && _fx?.Mute == true);
     private void Zoom_ValueChanged(object s, RangeBaseValueChangedEventArgs e) { if (_ready) Timeline.Zoom = e.NewValue; }
 
     private CutSegment? CurrentSeg => Timeline.Selected ?? _segs.FirstOrDefault();
@@ -581,7 +763,7 @@ public sealed partial class MainWindow : Window
         double t = SnapT(Pos);
         var seg = _segs.LastOrDefault(x => t > x.Start + 0.05 && t < x.End - 0.05);
         if (seg == null) { Toast(InfoBarSeverity.Informational, "Move the playhead inside a segment to split it"); return; }
-        var right = new CutSegment(t, seg.End); seg.End = t;
+        var right = new CutSegment(t, seg.End) { Fx = seg.Fx?.Clone() }; seg.End = t;
         _segs.Insert(_segs.IndexOf(seg) + 1, right); Timeline.Selected = right;
     }
     private void PlaySegment()
@@ -608,7 +790,9 @@ public sealed partial class MainWindow : Window
         if (_info == null || !_ff.Available) return;
         try
         {
-            var p = await _ff.SnapshotAsync(_info.Path, Pos, _outputFolder ?? Path.GetDirectoryName(_info.Path)!);
+            var (idx, local) = _clip is { } c ? c.Locate(Pos) : (0, Pos);
+            var src = _clip?.Parts[idx].Path ?? _info.Path;
+            var p = await _ff.SnapshotAsync(src, local, _outputFolder ?? Path.GetDirectoryName(src)!);
             ShowResult("Snapshot saved", Path.GetFileName(p), p);
         }
         catch (Exception ex) { await ShowError("Snapshot failed", ex.Message); }
@@ -632,6 +816,17 @@ public sealed partial class MainWindow : Window
 
     private ExportOptions BuildOptions(Extras? extras = null)
     {
+        var o = BuildBaseOptions(extras);
+        if (_clip is { IsProject: true, Info: { } f } c && !c.Compatible)
+        {
+            o.Mode = CutMode.FrameAccurate;
+            o.FitWidth = f.Width; o.FitHeight = f.Height; o.FitFps = f.Fps;
+        }
+        return o;
+    }
+
+    private ExportOptions BuildBaseOptions(Extras? extras)
+    {
         if (!Advanced)
             return new ExportOptions { Mode = _mode, Kind = OutputKind.Video, Codec = VideoCodecChoice.MatchSource, Hardware = _ff.HasHardwareEncoder, Quality = 18, OutputFolder = _outputFolder };
 
@@ -650,7 +845,7 @@ public sealed partial class MainWindow : Window
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
         if (_info == null || _busy || !_ff.Available) return;
-        var segs = Advanced ? _segs.ToList() : [CurrentSeg ?? new CutSegment(0, _info.Duration)];
+        var segs = Advanced ? _segs.ToList() : [CurrentSeg is { } c0 ? new CutSegment(c0.Start, c0.End) : new CutSegment(0, _info.Duration)];
         if (segs.Count == 0) { Toast(InfoBarSeverity.Warning, "Add a segment to export"); return; }
         var opts = BuildOptions();
 
@@ -659,7 +854,8 @@ public sealed partial class MainWindow : Window
         var prog = new Progress<(double f, string t)>(p => { ExportProgress.Value = p.f; ExportStatus.Text = p.t; SimpleSaveText.Text = $"Saving… {p.f:P0}"; });
         try
         {
-            var r = await _ff.ExportAsync(_info, segs, opts, prog, _exportCts.Token);
+            var sources = _clip!.Parts.Select(p => (p.Info!, p.Offset)).ToList();
+            var r = await _ff.ExportAsync(sources, segs, opts, prog, _exportCts.Token);
             if (r.Cancelled) Toast(InfoBarSeverity.Informational, "Export canceled");
             else if (r.Error != null) await ShowError("Export failed", r.Error);
             else ShowResult(r.Files.Count == 1 ? "Saved" : $"Saved {r.Files.Count} files", string.Join(", ", r.Files.Select(Path.GetFileName)), r.Files[0]);
@@ -738,12 +934,12 @@ public sealed partial class MainWindow : Window
 
     private void WireExtras()
     {
-        foreach (RangeBase x in new[] { SpeedSlider, BrightSlider, ContrastSlider, SatSlider, FadeInSlider, FadeOutSlider, ExportVolume, MusicVolume, OverlaySize, QualitySlider })
+        foreach (RangeBase x in new[] { BlurStrength, PixelStrength, SpeedSlider, BrightSlider, ContrastSlider, SatSlider, FadeInSlider, FadeOutSlider, ExportVolume, MusicVolume, OverlaySize, QualitySlider })
             x.ValueChanged += (_, _) => UpdateExtras();
         OverlayText.TextChanged += (_, _) => UpdateExtras();
         foreach (var c in new[] { RotateBox, CodecBox, FormatBox }) c.SelectionChanged += (_, _) => UpdateExtras();
         OverlayColor.ColorChanged += (_, _) => UpdateExtras();
-        foreach (var t in new[] { GraySwitch, MuteSwitch, NormalizeSwitch, MergeSwitch, HwSwitch }) t.Toggled += (_, _) => UpdateExtras();
+        foreach (var t in new[] { BlurOn, BlurFull, PixelOn, PixelFull, GraySwitch, MuteSwitch, NormalizeSwitch, MergeSwitch, HwSwitch }) t.Toggled += (_, _) => UpdateExtras();
         foreach (var t in new ToggleButton[] { FlipH, FlipV, OverlayBox, ReplaceAudio }) { t.Checked += (_, _) => UpdateExtras(); t.Unchecked += (_, _) => UpdateExtras(); }
     }
 
@@ -752,15 +948,68 @@ public sealed partial class MainWindow : Window
         OverlayText = OverlayText.Text, OverlayX = _overlayX, OverlayY = _overlayY,
         OverlaySizePercent = OverlaySize.Value, OverlayColor = $"{OverlayColor.Color.R:X2}{OverlayColor.Color.G:X2}{OverlayColor.Color.B:X2}",
         OverlayBox = OverlayBox.IsChecked == true,
+        Blur = SyncRegion(_blur, BlurOn, BlurFull, BlurStrength).Clone(), Pixelate = SyncRegion(_pixel, PixelOn, PixelFull, PixelStrength).Clone(),
         Speed = SpeedSlider.Value, Brightness = BrightSlider.Value, Contrast = ContrastSlider.Value, Saturation = SatSlider.Value,
         Grayscale = GraySwitch.IsOn, Rotate = Math.Max(0, RotateBox.SelectedIndex) * 90, FlipH = FlipH.IsChecked == true, FlipV = FlipV.IsChecked == true,
         FadeIn = FadeInSlider.Value, FadeOut = FadeOutSlider.Value, Mute = MuteSwitch.IsOn, Volume = ExportVolume.Value,
         Normalize = NormalizeSwitch.IsOn, MusicPath = _musicPath, MusicVolume = MusicVolume.Value, ReplaceAudio = ReplaceAudio.IsChecked == true,
     };
 
+    private static Region SyncRegion(Region r, ToggleSwitch on, ToggleSwitch full, Slider strength)
+    {
+        r.On = on.IsOn; r.Full = full.IsOn; r.Strength = strength.Value;
+        return r;
+    }
+
+    private static Windows.UI.Color ParseColor(string hex) =>
+        Windows.UI.Color.FromArgb(255, Convert.ToByte(hex[0..2], 16), Convert.ToByte(hex[2..4], 16), Convert.ToByte(hex[4..6], 16));
+
+    private void LoadFx(CutSegment? seg)
+    {
+        var x = seg?.Fx ?? new Extras();
+        bool was = _ready;
+        _ready = false;
+        _loadingFx = true;
+        try
+        {
+            OverlayText.Text = x.OverlayText ?? ""; _overlayX = x.OverlayX; _overlayY = x.OverlayY;
+            OverlayColor.Color = ParseColor(x.OverlayColor); OverlaySize.Value = x.OverlaySizePercent; OverlayBox.IsChecked = x.OverlayBox;
+            foreach (var (r, src, on, full, str) in new[] { (_blur, x.Blur, BlurOn, BlurFull, BlurStrength), (_pixel, x.Pixelate, PixelOn, PixelFull, PixelStrength) })
+            {
+                (r.X, r.Y, r.W, r.H) = (src.X, src.Y, src.W, src.H);
+                on.IsOn = src.On; full.IsOn = src.Full; str.Value = src.Strength;
+            }
+            SpeedSlider.Value = x.Speed; BrightSlider.Value = x.Brightness; ContrastSlider.Value = x.Contrast; SatSlider.Value = x.Saturation; GraySwitch.IsOn = x.Grayscale;
+            RotateBox.SelectedIndex = x.Rotate / 90; FlipH.IsChecked = x.FlipH; FlipV.IsChecked = x.FlipV;
+            FadeInSlider.Value = x.FadeIn; FadeOutSlider.Value = x.FadeOut;
+            MuteSwitch.IsOn = x.Mute; ExportVolume.Value = x.Volume; NormalizeSwitch.IsOn = x.Normalize;
+            _musicPath = x.MusicPath; MusicVolume.Value = x.MusicVolume; ReplaceAudio.IsChecked = x.ReplaceAudio;
+        }
+        finally { _loadingFx = false; _ready = was; }
+        if (_ready) UpdateExtras();
+    }
+
+    private Extras? FxAt(double t)
+    {
+        var seg = _segs.LastOrDefault(s => t >= s.Start && t <= s.End);
+        return seg == null ? null : seg == Timeline.Selected ? (seg.Fx ?? new Extras()) : seg.Fx;
+    }
+
+    private void SaveFx(Extras x)
+    {
+        if (!_loadingFx && Timeline.Selected is { } seg) seg.Fx = x;
+    }
+
+    private void OnRegionChanged()
+    {
+        if (_ready && Timeline.Selected != null) { var x = ReadExtras(); SaveFx(x); _fx = x; }
+        LookCanvas.Invalidate();
+    }
+
     private void UpdateExtras()
     {
         if (!_ready) return;
+        SaveFx(ReadExtras());
         double scroll = Inspector.VerticalOffset;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Inspector.ChangeView(null, scroll, null, true));
         var x = ReadExtras();
@@ -772,8 +1021,10 @@ public sealed partial class MainWindow : Window
             : "Re-encodes for frame-accurate cuts. Slower.";
         var names = x.ActiveNames().ToList();
         EncodeInfo.IsOpen = o.NeedsEncode && _mode == CutMode.Lossless;
+        bool mismatch = _clip is { IsProject: true } pc && !pc.Compatible;
         EncodeInfo.Title = names.Count > 0 ? "Extras need re-encoding" : "This output needs re-encoding";
-        EncodeInfo.Message = names.Count > 0 ? $"{string.Join(", ", names)} will be applied, so cuts are frame-accurate." : "Cuts will be frame-accurate.";
+        EncodeInfo.Message = (names.Count > 0 ? $"{string.Join(", ", names)} will be applied, so cuts are frame-accurate." : "Cuts will be frame-accurate.")
+            + (mismatch ? " The videos in this project differ in format, so they are matched to the first one." : "");
         EncodePanel.Visibility = o.NeedsEncode && o.Kind == OutputKind.Video ? Visibility.Visible : Visibility.Collapsed;
         Timeline.SnapToKeyframes = Advanced && !o.NeedsEncode;
         MusicText.Text = _musicPath == null ? "No track" : Path.GetFileName(_musicPath);
@@ -781,7 +1032,15 @@ public sealed partial class MainWindow : Window
         UpdateExportState();
     }
 
-    private void RefreshPreviewEffects(Extras? x = null)
+    private Extras ActiveFx()
+    {
+        if (_info == null) { _activeSeg = null; return ReadExtras(); }
+        double t = Pos;
+        _activeSeg = _segs.LastOrDefault(s => t >= s.Start && t <= s.End);
+        return _activeSeg?.Fx ?? new Extras();
+    }
+
+    private void RefreshPreviewEffects(Extras? unused = null)
     {
         if (!Advanced)
         {
@@ -789,13 +1048,14 @@ public sealed partial class MainWindow : Window
             PreviewTransform.Rotation = LookTransform.Rotation = 0;
             PreviewTransform.ScaleX = PreviewTransform.ScaleY = LookTransform.ScaleX = LookTransform.ScaleY = 1;
             OverlayLayer.Visibility = Visibility.Collapsed;
+            _blurBox.Sync(false); _pixelBox.Sync(false);
             SetLook(false);
             ApplyMute();
             if (_mp.Source != null) _mp.PlaybackSession.PlaybackRate = 1;
             if (_info != null) UpdateFade(Pos);
             return;
         }
-        x ??= ReadExtras();
+        var x = ActiveFx();
         double s = 1;
         if (x.Rotate is 90 or 270 && Player.ActualWidth > 0 && Player.ActualHeight > 0)
             s = Math.Min(Player.ActualWidth / Player.ActualHeight, Player.ActualHeight / Player.ActualWidth);
@@ -804,10 +1064,15 @@ public sealed partial class MainWindow : Window
         PreviewTransform.ScaleY = LookTransform.ScaleY = (x.FlipV ? -1 : 1) * s;
         _fx = x;
         ApplyMute();
-        SetLook(x.HasLook);
+        SetLook(_segs.Any(g => g.Fx is { } f && (f.HasLook || f.HasObscure)));
         LookCanvas.Invalidate();
+        BlurHint.Visibility = BlurOn.IsOn && !BlurFull.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        PixelHint.Visibility = PixelOn.IsOn && !PixelFull.IsOn ? Visibility.Visible : Visibility.Collapsed;
 
-        OverlayLayer.Visibility = x.HasText ? Visibility.Visible : Visibility.Collapsed;
+        bool editing = _activeSeg != null && _activeSeg == Timeline.Selected;
+        bool showBlur = editing && BlurHint.Visibility == Visibility.Visible, showPixel = editing && PixelHint.Visibility == Visibility.Visible;
+        OverlayLayer.Visibility = x.HasText || showBlur || showPixel ? Visibility.Visible : Visibility.Collapsed;
+        OverlayBorder.IsHitTestVisible = editing;
         if (_info is { Width: > 0, Height: > 0 } && Player.ActualWidth > 0 && Player.ActualHeight > 0)
         {
             bool turned = x.Rotate is 90 or 270;
@@ -819,10 +1084,14 @@ public sealed partial class MainWindow : Window
             OverlayBorder.Padding = new Thickness(x.OverlayBox ? size / 3 : 0);
             OverlayBorder.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(x.OverlayBox ? Windows.UI.Color.FromArgb(0x80, 0, 0, 0) : Colors.Transparent);
         }
+        OverlayBorder.Visibility = x.HasText ? Visibility.Visible : Visibility.Collapsed;
+        _blurBox.Sync(showBlur);
+        _pixelBox.Sync(showPixel);
         OverlayPreview.Text = x.OverlayText ?? "";
-        OverlayPreview.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(OverlayColor.Color);
-        OverlaySwatch.Background = OverlayPreview.Foreground;
-        OverlayColorText.Text = "#" + x.OverlayColor;
+        OverlayPreview.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(ParseColor(x.OverlayColor));
+        var editColor = OverlayColor.Color;
+        OverlaySwatch.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(editColor);
+        OverlayColorText.Text = $"#{editColor.R:X2}{editColor.G:X2}{editColor.B:X2}";
         PlaceOverlay();
         if (_mp.Source != null) _mp.PlaybackSession.PlaybackRate = x.Speed;
         if (_info != null) UpdateFade(Pos);
@@ -831,8 +1100,9 @@ public sealed partial class MainWindow : Window
     private void PlaceOverlay()
     {
         double w = OverlayBorder.ActualWidth, h = OverlayBorder.ActualHeight;
-        Canvas.SetLeft(OverlayBorder, Math.Clamp(_overlayX * OverlayLayer.Width - w / 2, 0, Math.Max(0, OverlayLayer.Width - w)));
-        Canvas.SetTop(OverlayBorder, Math.Clamp(_overlayY * OverlayLayer.Height - h / 2, 0, Math.Max(0, OverlayLayer.Height - h)));
+        double ox = _fx?.OverlayX ?? _overlayX, oy = _fx?.OverlayY ?? _overlayY;
+        Canvas.SetLeft(OverlayBorder, Math.Clamp(ox * OverlayLayer.Width - w / 2, 0, Math.Max(0, OverlayLayer.Width - w)));
+        Canvas.SetTop(OverlayBorder, Math.Clamp(oy * OverlayLayer.Height - h / 2, 0, Math.Max(0, OverlayLayer.Height - h)));
     }
 
     private void OverlayBorder_SizeChanged(object s, SizeChangedEventArgs e) => PlaceOverlay();
@@ -851,6 +1121,7 @@ public sealed partial class MainWindow : Window
         var p = e.GetCurrentPoint(OverlayLayer).Position;
         _overlayX = Math.Clamp((p.X - _grab.X) / OverlayLayer.Width, 0, 1);
         _overlayY = Math.Clamp((p.Y - _grab.Y) / OverlayLayer.Height, 0, 1);
+        if (_fx != null) { _fx.OverlayX = _overlayX; _fx.OverlayY = _overlayY; }
         PlaceOverlay();
     }
 
@@ -859,7 +1130,7 @@ public sealed partial class MainWindow : Window
         if (!_dragging) return;
         _dragging = false;
         OverlayBorder.ReleasePointerCapture(e.Pointer);
-        if (_fx != null) { _fx.OverlayX = _overlayX; _fx.OverlayY = _overlayY; }
+        OnRegionChanged();
     }
 
     private void SetLook(bool on)
@@ -909,9 +1180,74 @@ public sealed partial class MainWindow : Window
                     M51 = (float)off, M52 = (float)off, M53 = (float)off, M54 = 0,
                 },
             };
-            double k = Math.Min(sender.ActualWidth / fw, sender.ActualHeight / fh), dw = fw * k, dh = fh * k;
-            args.DrawingSession.DrawImage(fx, new Windows.Foundation.Rect((sender.ActualWidth - dw) / 2, (sender.ActualHeight - dh) / 2, dw, dh), new Windows.Foundation.Rect(0, 0, fw, fh));
+            ICanvasImage baseImage = x.HasLook ? fx : _frame;
+            double dpi = sender.DpiScale, scale = Math.Min(sender.ActualWidth / fw, sender.ActualHeight / fh), dw = fw * scale, dh = fh * scale;
+            double dx = (sender.ActualWidth - dw) / 2, dy = (sender.ActualHeight - dh) / 2;
+            int sw = Math.Max(1, (int)Math.Round(Math.Min(fw, dw * dpi))), sh = Math.Max(1, (int)Math.Round(sw * fh / fw));
+            if (_small == null || (int)_small.SizeInPixels.Width != sw || (int)_small.SizeInPixels.Height != sh)
+            {
+                DisposeEffects();
+                _small?.Dispose();
+                _small = new CanvasRenderTarget(CanvasDevice.GetSharedDevice(), sw, sh, 96);
+            }
+            using (var sds = _small.CreateDrawingSession())
+                sds.DrawImage(baseImage, new Windows.Foundation.Rect(0, 0, sw, sh), new Windows.Foundation.Rect(0, 0, fw, fh), 1f, CanvasImageInterpolation.Linear);
+
+            var ds = args.DrawingSession;
+            ds.DrawImage(_small, new Windows.Foundation.Rect(dx, dy, dw, dh), new Windows.Foundation.Rect(0, 0, sw, sh));
+            if (!x.HasObscure) return;
+
+            double ks = sw / fw, outH = x.Rotate is 90 or 270 ? fw : fh;
+            ds.Transform = System.Numerics.Matrix3x2.CreateScale((float)(dw / sw)) * System.Numerics.Matrix3x2.CreateTranslation((float)dx, (float)dy);
+            if (x.Blur.On)
+            {
+                float sigma = (float)Math.Max(0.5, x.Blur.Strength / 100 * outH * 0.03 * ks);
+                if (_blurFx == null || Math.Abs(_blurFx.BlurAmount - sigma) > 0.01)
+                {
+                    _blurFx?.Dispose();
+                    _blurFx = new GaussianBlurEffect { Source = _small, BlurAmount = sigma, BorderMode = EffectBorderMode.Hard };
+                }
+                DrawRegion(ds, x.Blur, x, sw, sh, _blurFx);
+            }
+            if (x.Pixelate.On)
+            {
+                float f = Math.Max(1f, (float)Math.Round(x.Pixelate.Strength / 100 * outH * 0.06) * (float)ks);
+                if (_pixDown == null || Math.Abs(_pixelFactor - f) > 0.01)
+                {
+                    _pixDown?.Dispose(); _pixUp?.Dispose();
+                    _pixDown = new ScaleEffect { Source = _small, Scale = new System.Numerics.Vector2(1f / f), InterpolationMode = CanvasImageInterpolation.Linear, BorderMode = EffectBorderMode.Hard };
+                    _pixUp = new ScaleEffect { Source = _pixDown, Scale = new System.Numerics.Vector2(f), InterpolationMode = CanvasImageInterpolation.NearestNeighbor };
+                    _pixelFactor = f;
+                }
+                DrawRegion(ds, x.Pixelate, x, sw, sh, _pixUp!);
+            }
+            ds.Transform = System.Numerics.Matrix3x2.Identity;
         }
+    }
+
+    private void DisposeEffects()
+    {
+        _blurFx?.Dispose(); _pixDown?.Dispose(); _pixUp?.Dispose();
+        _blurFx = null; _pixDown = null; _pixUp = null;
+    }
+
+    private static void DrawRegion(CanvasDrawingSession ds, Region r, Extras x, double fw, double fh, ICanvasImage effect)
+    {
+        double u0 = 0, v0 = 0, du = 1, dv = 1;
+        if (!r.Full)
+        {
+            switch (x.Rotate)
+            {
+                case 90: (u0, v0, du, dv) = (r.Y, 1 - r.X - r.W, r.H, r.W); break;
+                case 180: (u0, v0, du, dv) = (1 - r.X - r.W, 1 - r.Y - r.H, r.W, r.H); break;
+                case 270: (u0, v0, du, dv) = (1 - r.Y - r.H, r.X, r.H, r.W); break;
+                default: (u0, v0, du, dv) = (r.X, r.Y, r.W, r.H); break;
+            }
+            if (x.FlipH) u0 = 1 - u0 - du;
+            if (x.FlipV) v0 = 1 - v0 - dv;
+        }
+        using var layer = ds.CreateLayer(1f, new Windows.Foundation.Rect(u0 * fw, v0 * fh, du * fw, dv * fh));
+        ds.DrawImage(effect);
     }
 
     private async void PickMusic_Click(object s, RoutedEventArgs e)
@@ -924,6 +1260,8 @@ public sealed partial class MainWindow : Window
     private void ResetExtras_Click(object s, RoutedEventArgs e)
     {
         _ready = false;
+        _blur.Reset(); _pixel.Reset();
+        BlurOn.IsOn = PixelOn.IsOn = false; BlurFull.IsOn = PixelFull.IsOn = true; BlurStrength.Value = PixelStrength.Value = 40;
         OverlayText.Text = ""; _overlayX = 0.5; _overlayY = 0.88; OverlayColor.Color = Colors.White; OverlaySize.Value = 6; OverlayBox.IsChecked = true;
         SpeedSlider.Value = 1; BrightSlider.Value = 0; ContrastSlider.Value = 1; SatSlider.Value = 1; GraySwitch.IsOn = false;
         RotateBox.SelectedIndex = 0; FlipH.IsChecked = FlipV.IsChecked = false; FadeInSlider.Value = FadeOutSlider.Value = 0;

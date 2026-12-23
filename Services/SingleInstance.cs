@@ -33,8 +33,12 @@ public static class SingleInstance
         }
     });
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int processId);
+
     public static void Send(string[] files)
     {
+        AllowSetForegroundWindow(-1);
         for (int i = 0; i < 100; i++)
         {
             try
