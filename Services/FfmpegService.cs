@@ -230,6 +230,7 @@ public sealed class FfmpegService
             if (!x.Mute) A("-map", "0:a?");
             if (ext == "mkv") A("-map", "0:s?");
             A("-c", "copy", "-map_metadata", "0", "-avoid_negative_ts", "make_zero");
+            if (info.Fps > 0) A("-frames:v", Math.Max(1, (int)Math.Round(dur * info.Fps)).ToString(CultureInfo.InvariantCulture));
             if (ext is "mp4" or "mov") A("-movflags", "+faststart");
             A(outPath);
             return a;
