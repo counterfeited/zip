@@ -515,15 +515,17 @@ public sealed partial class MainWindow : Window
         if (_clip is not { } clip || _info == null) return;
         if (_busy) { Toast(InfoBarSeverity.Warning, "Wait for the export to finish first"); return; }
         double old = clip.Total;
+        var added = new List<Part>();
         foreach (var f in files)
         {
             var part = new Part(f);
             try { part.Info = await _ff.ProbeAsync(f); }
             catch (Exception ex) { await ShowError("Couldn't add " + Path.GetFileName(f), ex.Message); continue; }
             if (_clip != clip) return;
-            clip.Parts.Add(part);
+            added.Add(part);
         }
-        if (clip.Parts.Any(p => p.Info == null)) return;
+        if (added.Count == 0) return;
+        clip.Parts.AddRange(added);
         _info = clip.Relayout();
         foreach (var seg in _segs.Where(s => s.End >= old - 0.01)) seg.End = _info.Duration;
         Timeline.Duration = _info.Duration;
@@ -555,6 +557,7 @@ public sealed partial class MainWindow : Window
         _segs.Clear();
         _segs.Add(new CutSegment(0, _info.Duration));
         Timeline.Selected = _segs[0];
+        LoadFx(_segs[0]);
         Timeline.Duration = _info.Duration;
         _keyframes = clip.Keyframes; Timeline.Keyframes = _keyframes;
         _mp.Pause();

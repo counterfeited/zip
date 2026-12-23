@@ -15,6 +15,16 @@ public sealed class AppSettings
 
     public static AppSettings Load()
     {
+        try
+        {
+            var old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FlowCut", "settings.json");
+            if (PathOverride == null && !File.Exists(FilePath) && File.Exists(old))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+                File.Copy(old, FilePath);
+            }
+        }
+        catch { }
         try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new(); }
         catch { }
         return new();

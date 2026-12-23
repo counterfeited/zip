@@ -135,6 +135,7 @@ public sealed class FfmpegService
             for (int i = 0; i < jobs.Count; i++)
             {
                 var (seg, pieces) = jobs[i];
+                if (pieces.Count == 0) continue;
                 var so = o.With(seg.Fx ?? new Extras(), baseMode);
                 bool join = pieces.Count > 1;
                 var files = new List<string>();
