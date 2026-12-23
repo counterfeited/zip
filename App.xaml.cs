@@ -1,7 +1,7 @@
-using FlowCut.Services;
+using zip.Services;
 using Microsoft.UI.Xaml;
 
-namespace FlowCut;
+namespace zip;
 
 public partial class App : Application
 {
@@ -35,7 +35,7 @@ public partial class App : Application
     {
         try
         {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FlowCut");
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "zip");
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "crash.log"), ex.ToString());
         }

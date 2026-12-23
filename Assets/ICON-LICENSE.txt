@@ -1,1 +1,0 @@
-Icon artwork (FlowCut.ico) is the Lucide "clapperboard" icon (https://lucide.dev, ISC license).

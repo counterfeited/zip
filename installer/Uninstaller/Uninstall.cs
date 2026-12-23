@@ -10,7 +10,7 @@ using Microsoft.Win32;
 static class Uninstall
 {
     const string UpgradeCode = "{6B1F5C7E-3A42-4D8E-9B0A-2F7D5E1C9A31}";
-    const string Title = "Uninstall FlowCut";
+    const string Title = "Uninstall zip";
 
     [DllImport("msi.dll", CharSet = CharSet.Unicode)]
     static extern int MsiEnumRelatedProducts(string upgradeCode, int reserved, int index, StringBuilder productCode);
@@ -24,15 +24,15 @@ static class Uninstall
 
         if (!relaunched)
         {
-            if (!quiet && MessageBox.Show("Remove FlowCut and delete its settings and temporary files?\n\nFFmpeg will not be removed.",
+            if (!quiet && MessageBox.Show("Remove zip and delete its settings and temporary files?\n\nFFmpeg will not be removed.",
                     Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 1;
-            string copy = Path.Combine(Path.GetTempPath(), "FlowCutUninstall-" + Guid.NewGuid().ToString("N") + ".exe");
+            string copy = Path.Combine(Path.GetTempPath(), "zipUninstall-" + Guid.NewGuid().ToString("N") + ".exe");
             File.Copy(self, copy, true);
             Process.Start(new ProcessStartInfo(copy, "--run" + (quiet ? " --quiet" : "")) { UseShellExecute = false });
             return 0;
         }
 
-        foreach (Process p in Process.GetProcessesByName("FlowCut"))
+        foreach (Process p in Process.GetProcessesByName("zip"))
         {
             try { p.CloseMainWindow(); if (!p.WaitForExit(3000)) p.Kill(); p.WaitForExit(3000); } catch { }
         }
@@ -48,17 +48,17 @@ static class Uninstall
         }
 
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string installDir = Path.Combine(local, "Programs", "FlowCut");
-        string[] dirs = new string[] { Path.Combine(local, "FlowCut"), Path.Combine(Path.GetTempPath(), "FlowCut"), installDir };
+        string installDir = Path.Combine(local, "Programs", "zip");
+        string[] dirs = new string[] { Path.Combine(local, "zip"), Path.Combine(Path.GetTempPath(), "zip"), installDir };
         foreach (string d in dirs) TryDeleteDir(d);
-        try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\FlowCut", false); } catch { }
+        try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\zip", false); } catch { }
         string start = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-        foreach (string n in new string[] { "FlowCut.lnk", "Uninstall FlowCut.lnk" })
+        foreach (string n in new string[] { "zip.lnk", "Uninstall zip.lnk" })
             try { File.Delete(Path.Combine(start, n)); } catch { }
 
         if (!quiet)
         {
-            if (exit == 0 || exit == 1605) MessageBox.Show("FlowCut has been removed.", Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (exit == 0 || exit == 1605) MessageBox.Show("zip has been removed.", Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
             else MessageBox.Show("The uninstall finished with code " + exit + ". Some files may remain.", Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & del /f /q \"" + self + "\"")

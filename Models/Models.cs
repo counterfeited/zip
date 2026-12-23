@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 
-namespace FlowCut.Models;
+namespace zip.Models;
 
 public static class Fmt
 {

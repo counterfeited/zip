@@ -1,8 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using FlowCut.Controls;
-using FlowCut.Models;
-using FlowCut.Services;
+using zip.Controls;
+using zip.Models;
+using zip.Services;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.UI.Xaml;
@@ -21,7 +21,7 @@ using Windows.Storage.Pickers;
 using Windows.System;
 using FileSystem = Microsoft.VisualBasic.FileIO.FileSystem;
 
-namespace FlowCut;
+namespace zip;
 
 public sealed partial class MainWindow : Window
 {
@@ -84,8 +84,8 @@ public sealed partial class MainWindow : Window
         AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - ww) / 2, area.Y + (area.Height - wh) / 2, ww, wh));
         AppWindow.TitleBar.ButtonBackgroundColor = AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-        AppWindow.Title = "FlowCut";
-        try { AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "FlowCut.ico")); } catch { }
+        AppWindow.Title = "zip";
+        try { AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "zip.ico")); } catch { }
 
         Player.SetMediaPlayer(_mp);
         _blurBox = new RegionBox(_blur, OverlayLayer, Windows.UI.Color.FromArgb(255, 0x4C, 0xC2, 0xFF), OnRegionChanged);
@@ -183,7 +183,7 @@ public sealed partial class MainWindow : Window
             var dlg = new ContentDialog
             {
                 XamlRoot = Root.XamlRoot, Title = "FFmpeg not found",
-                Content = "FlowCut needs FFmpeg to cut videos. You can install it by running:\n\n    winget install Gyan.FFmpeg\n\nor choose an existing ffmpeg.exe.",
+                Content = "zip needs FFmpeg to cut videos. You can install it by running:\n\n    winget install Gyan.FFmpeg\n\nor choose an existing ffmpeg.exe.",
                 PrimaryButtonText = "Locate ffmpeg.exe…", CloseButtonText = "Later", DefaultButton = ContentDialogButton.Primary
             };
             if (await dlg.ShowAsync() == ContentDialogResult.Primary) await PickFfmpegAsync();
@@ -363,7 +363,7 @@ public sealed partial class MainWindow : Window
         EmptyState.Visibility = Visibility.Visible;
         ProjectCard.Visibility = Visibility.Collapsed;
         _partIdx = 0;
-        TitleText.Text = AppWindow.Title = "FlowCut";
+        TitleText.Text = AppWindow.Title = "zip";
         TimeText.Text = "00:00:00.000 / 00:00:00.000";
         PrevEdge.Visibility = NextEdge.Visibility = Visibility.Collapsed;
         ApplyMode();
@@ -474,7 +474,7 @@ public sealed partial class MainWindow : Window
     {
         var name = Path.GetFileName(clip.Path) + (clip.IsProject ? $" +{clip.Parts.Count - 1}" : "");
         TitleText.Text = name;
-        AppWindow.Title = name + " - FlowCut";
+        AppWindow.Title = name + " - zip";
         if (TabList.FirstOrDefault(t => t.Tag == clip) is { } tab) tab.Header = name;
         DeleteButton.Visibility = clip.IsProject ? Visibility.Collapsed : Visibility.Visible;
         RebuildProject(clip);

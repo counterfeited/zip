@@ -1,14 +1,14 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
-  <Package Name="FlowCut" Manufacturer="FlowCut" Version="$(Version)" Scope="perUser"
+  <Package Name="zip" Manufacturer="zip" Version="$(Version)" Scope="perUser"
            UpgradeCode="6B1F5C7E-3A42-4D8E-9B0A-2F7D5E1C9A31" Language="1033">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of FlowCut is already installed." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of zip is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Icon Id="AppIcon" SourceFile="$(IconFile)" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsDir" Name="Programs">
-        <Directory Id="INSTALLFOLDER" Name="FlowCut" />
+        <Directory Id="INSTALLFOLDER" Name="zip" />
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
@@ -18,32 +18,32 @@
     </ComponentGroup>
 
     <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder">
-      <Shortcut Id="AppShortcut" Name="FlowCut" Target="[INSTALLFOLDER]FlowCut.exe" WorkingDirectory="INSTALLFOLDER" />
-      <Shortcut Id="UninstallShortcut" Name="Uninstall FlowCut" Target="[INSTALLFOLDER]Uninstall FlowCut.exe" WorkingDirectory="INSTALLFOLDER" />
-      <RegistryValue Root="HKCU" Key="Software\FlowCut" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      <Shortcut Id="AppShortcut" Name="zip" Target="[INSTALLFOLDER]zip.exe" WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut Id="UninstallShortcut" Name="Uninstall zip" Target="[INSTALLFOLDER]Uninstall zip.exe" WorkingDirectory="INSTALLFOLDER" />
+      <RegistryValue Root="HKCU" Key="Software\zip" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
     <Component Id="FileAssociations" Directory="INSTALLFOLDER">
-      <RegistryValue Root="HKCU" Key="Software\Classes\FlowCut.Media" Value="Video or audio file" Type="string" KeyPath="yes" />
-      <RegistryValue Root="HKCU" Key="Software\Classes\FlowCut.Media\DefaultIcon" Value="[INSTALLFOLDER]FlowCut.exe,0" Type="string" />
-      <RegistryValue Root="HKCU" Key="Software\Classes\FlowCut.Media\shell\open\command" Value="&quot;[INSTALLFOLDER]FlowCut.exe&quot; &quot;%1&quot;" Type="string" />
-      <RegistryValue Root="HKCU" Key="Software\FlowCut\Capabilities" Name="ApplicationName" Value="FlowCut" Type="string" />
-      <RegistryValue Root="HKCU" Key="Software\FlowCut\Capabilities" Name="ApplicationDescription" Value="Trim and cut videos" Type="string" />
-      <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="FlowCut" Value="Software\FlowCut\Capabilities" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\zip.Media" Value="Video or audio file" Type="string" KeyPath="yes" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\zip.Media\DefaultIcon" Value="[INSTALLFOLDER]zip.exe,0" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\zip.Media\shell\open\command" Value="&quot;[INSTALLFOLDER]zip.exe&quot; &quot;%1&quot;" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\zip\Capabilities" Name="ApplicationName" Value="zip" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\zip\Capabilities" Name="ApplicationDescription" Value="Trim and cut videos" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="zip" Value="Software\zip\Capabilities" Type="string" />
       <?foreach ext in mp4;mkv;mov;avi;webm;m4v;ts;mts;wmv;flv;mp3;m4a;wav;flac?>
-      <RegistryValue Root="HKCU" Key="Software\FlowCut\Capabilities\FileAssociations" Name=".$(ext)" Value="FlowCut.Media" Type="string" />
-      <RegistryValue Root="HKCU" Key="Software\Classes\.$(ext)\OpenWithProgids" Name="FlowCut.Media" Value="" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\zip\Capabilities\FileAssociations" Name=".$(ext)" Value="zip.Media" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\.$(ext)\OpenWithProgids" Name="zip.Media" Value="" Type="string" />
       <?endforeach?>
     </Component>
 
     <Property Id="FFMPEGFOUND">
-      <RegistrySearch Id="FfmpegFoundSearch" Root="HKCU" Key="Software\FlowCut\Setup" Name="FfmpegFound" Type="raw" />
+      <RegistrySearch Id="FfmpegFoundSearch" Root="HKCU" Key="Software\zip\Setup" Name="FfmpegFound" Type="raw" />
     </Property>
     <Property Id="CMDEXE" Value="cmd.exe" />
     <CustomAction Id="DetectFfmpeg" Property="CMDEXE" Return="ignore"
-        ExeCommand="/c where ffmpeg.exe &gt;nul 2&gt;nul &amp;&amp; reg add HKCU\Software\FlowCut\Setup /v FfmpegFound /t REG_DWORD /d 1 /f || reg delete HKCU\Software\FlowCut\Setup /v FfmpegFound /f" />
+        ExeCommand="/c where ffmpeg.exe &gt;nul 2&gt;nul &amp;&amp; reg add HKCU\Software\zip\Setup /v FfmpegFound /t REG_DWORD /d 1 /f || reg delete HKCU\Software\zip\Setup /v FfmpegFound /f" />
     <CustomAction Id="CleanupDetect" Property="CMDEXE" Return="ignore"
-        ExeCommand="/c reg delete HKCU\Software\FlowCut\Setup /f" />
+        ExeCommand="/c reg delete HKCU\Software\zip\Setup /f" />
     <CustomAction Id="InstallFfmpeg" Directory="INSTALLFOLDER" Return="ignore"
         ExeCommand="&quot;[SystemFolder]cmd.exe&quot; /c start &quot;Installing FFmpeg&quot; cmd /k winget install -e --id Gyan.FFmpeg --accept-package-agreements --accept-source-agreements" />
     <SetProperty Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Install FFmpeg now (it wasn't found on this PC and is needed to cut videos)"
@@ -54,7 +54,7 @@
       <Custom Action="CleanupDetect" After="AppSearch" Condition="NOT Installed" />
     </InstallUISequence>
 
-    <Feature Id="Main" Title="FlowCut" Level="1">
+    <Feature Id="Main" Title="zip" Level="1">
       <ComponentGroupRef Id="AppFiles" />
       <ComponentRef Id="StartMenuShortcut" />
       <ComponentRef Id="FileAssociations" />

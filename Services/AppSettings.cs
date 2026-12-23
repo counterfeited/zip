@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace FlowCut.Services;
+namespace zip.Services;
 
 public sealed class AppSettings
 {
@@ -11,7 +11,7 @@ public sealed class AppSettings
     internal static string? PathOverride { get; set; }
 
     private static string FilePath => PathOverride ?? Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FlowCut", "settings.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "zip", "settings.json");
 
     public static AppSettings Load()
     {

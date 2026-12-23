@@ -2,10 +2,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using FlowCut.Models;
-using static FlowCut.Models.Fmt;
+using zip.Models;
+using static zip.Models.Fmt;
 
-namespace FlowCut.Services;
+namespace zip.Services;
 
 public sealed class FfmpegService
 {
@@ -119,7 +119,7 @@ public sealed class FfmpegService
         Directory.CreateDirectory(folder);
         var ext = OutputExtension(first, o);
         var baseName = Path.GetFileNameWithoutExtension(first.Path);
-        var temp = Path.Combine(Path.GetTempPath(), "FlowCut", Guid.NewGuid().ToString("N"));
+        var temp = Path.Combine(Path.GetTempPath(), "zip", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         var produced = new List<string>();
         try

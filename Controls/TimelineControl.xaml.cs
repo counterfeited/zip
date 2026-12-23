@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using FlowCut.Models;
+using zip.Models;
 using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -13,7 +13,7 @@ using Windows.System;
 using Windows.UI;
 using Windows.UI.ViewManagement;
 
-namespace FlowCut.Controls;
+namespace zip.Controls;
 
 public sealed partial class TimelineControl : UserControl
 {

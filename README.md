@@ -1,4 +1,4 @@
-# FlowCut
+# zip
 
 A WinUI 3 video cutter built on FFmpeg.
 
@@ -9,7 +9,7 @@ A WinUI 3 video cutter built on FFmpeg.
 * **Extras** (Advanced mode): text overlay, blur, pixelate, speed, brightness, contrast, saturation, black & white, rotate, flip, fade in, fade out, volume, normalize loudness, remove audio, background music.
 * **Projects**: drop or open another video while one is open and choose to add it to the current video as one project. Cut and export across all of its videos as a single timeline.
 * **Delete**: move the current video to the Recycle Bin, with a confirmation.
-* **Open with**: FlowCut registers for common video and audio formats. Opening more files while it's running adds them as tabs in the same window.
+* **Open with**: zip registers for common video and audio formats. Opening more files while it's running adds them as tabs in the same window.
 * **Lossless cuts** copy the original streams. **Frame-accurate cuts** re-encode, and any extra turns that on automatically.
 
 ## Keys

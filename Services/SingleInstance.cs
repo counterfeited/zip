@@ -1,10 +1,10 @@
 using System.IO.Pipes;
 
-namespace FlowCut.Services;
+namespace zip.Services;
 
 public static class SingleInstance
 {
-    private static readonly string Name = "FlowCut." + Environment.UserName;
+    private static readonly string Name = "zip." + Environment.UserName;
     private static Mutex? _mutex;
 
     public static bool TryBecomePrimary()
