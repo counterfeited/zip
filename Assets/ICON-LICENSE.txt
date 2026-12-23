@@ -1,1 +1,1 @@
-Icon artwork (FlowCut.ico) is the Lucide "scissors" icon (https://lucide.dev, ISC license).
+Icon artwork (FlowCut.ico) is the Lucide "clapperboard" icon (https://lucide.dev, ISC license).
