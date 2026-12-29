@@ -1,0 +1,7 @@
+bin/
+obj/
+.vs/
+installer/dist/
+installer/publish/
+*.user
+.wix/

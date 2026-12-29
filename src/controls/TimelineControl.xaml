@@ -1,0 +1,23 @@
+<UserControl
+    x:Class="zip.Controls.TimelineControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:canvas="using:Microsoft.Graphics.Canvas.UI.Xaml">
+    <Grid x:Name="Surface" Background="Transparent" PointerPressed="Surface_PointerPressed" PointerMoved="Surface_PointerMoved" PointerReleased="Surface_PointerReleased"
+          PointerCaptureLost="Surface_PointerReleased" PointerExited="Surface_PointerExited" PointerWheelChanged="Surface_PointerWheelChanged" SizeChanged="Surface_SizeChanged">
+        <canvas:CanvasControl x:Name="Backdrop" Draw="Backdrop_Draw" CreateResources="Backdrop_CreateResources" IsHitTestVisible="False" />
+        <Canvas x:Name="Labels" IsHitTestVisible="False" />
+        <Border x:Name="NoEffects" VerticalAlignment="Top" Height="21" IsHitTestVisible="False">
+            <Grid>
+                <Rectangle Stroke="{StaticResource Edge}" StrokeThickness="1" StrokeDashArray="4 3" RadiusX="2" RadiusY="2" />
+                <TextBlock Text="drag effects here" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11.5" FontFamily="{StaticResource PoppinsLight}" Foreground="{StaticResource Dim}" />
+            </Grid>
+        </Border>
+        <Canvas x:Name="Bars" VerticalAlignment="Top" />
+        <Border x:Name="DropFrame" VerticalAlignment="Top" BorderBrush="#40536F" BorderThickness="1" CornerRadius="3" IsHitTestVisible="False" Visibility="Collapsed" />
+        <Canvas x:Name="Head" IsHitTestVisible="False">
+            <Rectangle x:Name="HeadLine" Width="1" Fill="White" />
+            <Polygon x:Name="HeadTip" Points="0,0 9,0 4.5,7" Fill="White" />
+        </Canvas>
+    </Grid>
+</UserControl>

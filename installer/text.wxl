@@ -1,0 +1,152 @@
+<WixLocalization Culture="en-us" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+  <String Id="WixUIBack" Value="&amp;back" />
+  <String Id="WixUINext" Value="&amp;next" />
+  <String Id="WixUICancel" Value="cancel" />
+  <String Id="WixUIFinish" Value="&amp;finish" />
+  <String Id="WixUIRetry" Value="&amp;retry" />
+  <String Id="WixUIIgnore" Value="&amp;ignore" />
+  <String Id="WixUIYes" Value="&amp;yes" />
+  <String Id="WixUINo" Value="&amp;no" />
+  <String Id="WixUIOK" Value="ok" />
+  <String Id="BrowseDlg_Title" Value="[ProductName] setup" />
+  <String Id="BrowseDlgComboLabel" Value="&amp;look in:" />
+  <String Id="BrowseDlgWixUI_Bmp_UpTooltip" Value="up one level" />
+  <String Id="BrowseDlgNewFolderTooltip" Value="create a new folder" />
+  <String Id="BrowseDlgPathLabel" Value="&amp;folder name:" />
+  <String Id="BrowseDlgDescription" Value="choose where to install zip." />
+  <String Id="BrowseDlgTitle" Value="{\WixUI_Font_Title}folder" />
+  <String Id="CancelDlg_Title" Value="[ProductName] setup" />
+  <String Id="CancelDlgText" Value="cancel the installation?" />
+  <String Id="CancelDlgIconTooltip" Value="information icon" />
+  <String Id="DiskCostDlg_Title" Value="[ProductName] setup" />
+  <String Id="DiskCostDlgText" Value="highlighted volumes do not have enough disk space available for selected features. you can either remove some files from the highlighted volumes, install fewer features, or select different destination drives." />
+  <String Id="DiskCostDlgDescription" Value="the disk space required for the installation of the selected features." />
+  <String Id="DiskCostDlgTitle" Value="{\WixUI_Font_Title}disk space requirements" />
+  <String Id="ErrorDlg_Title" Value="[ProductName] setup" />
+  <String Id="ErrorDlgErrorText" Value="information text" />
+  <String Id="ErrorDlgErrorIconTooltip" Value="information icon" />
+  <String Id="ExitDialog_Title" Value="[ProductName] setup" />
+  <String Id="ExitDialogDescription" Value="click finish to close this window." />
+  <String Id="ExitDialogTitle" Value="{\WixUI_Font_Bigger}done" />
+  <String Id="FatalError_Title" Value="[ProductName] setup" />
+  <String Id="FatalErrorTitle" Value="{\WixUI_Font_Bigger}something went wrong" />
+  <String Id="FatalErrorDescription1" Value="nothing was changed. run the installer again to retry." />
+  <String Id="FatalErrorDescription2" Value="click finish to close this window." />
+  <String Id="FilesInUse_Title" Value="[ProductName] setup" />
+  <String Id="FilesInUseExit" Value="e&amp;xit" />
+  <String Id="FilesInUseText" Value="close these programs, then click retry." />
+  <String Id="FilesInUseDescription" Value="some files are in use." />
+  <String Id="FilesInUseTitle" Value="{\WixUI_Font_Title}files in use" />
+  <String Id="InstallDirDlg_Title" Value="[ProductName] setup" />
+  <String Id="InstallDirDlgChange" Value="&amp;change..." />
+  <String Id="InstallDirDlgTitle" Value="{\WixUI_Font_Title}folder" />
+  <String Id="InstallDirDlgDescription" Value="where zip will be installed." />
+  <String Id="InstallDirDlgFolderLabel" Value="install to:" />
+  <String Id="InvalidDirDlg_Title" Value="[ProductName] setup" />
+  <String Id="InvalidDirDlgText" Value="installation directory must be on a local hard drive." />
+  <String Id="InvalidDirDlgIconTooltip" Value="information icon" />
+  <String Id="MaintenanceTypeDlg_Title" Value="[ProductName] setup" />
+  <String Id="MaintenanceTypeDlgChangeButton" Value="&amp;change" />
+  <String Id="MaintenanceTypeDlgChangeButtonTooltip" Value="change installation" />
+  <String Id="MaintenanceTypeDlgRepairButton" Value="re&amp;pair" />
+  <String Id="MaintenanceTypeDlgRepairButtonTooltip" Value="repair installation" />
+  <String Id="MaintenanceTypeDlgRemoveButton" Value="&amp;remove" />
+  <String Id="MaintenanceTypeDlgRemoveButtonTooltip" Value="remove installation" />
+  <String Id="MaintenanceTypeDlgDescription" Value="choose what to do." />
+  <String Id="MaintenanceTypeDlgTitle" Value="{\WixUI_Font_Title}repair or remove" />
+  <String Id="MaintenanceTypeDlgChangeText" Value="lets you change the way features are installed." />
+  <String Id="MaintenanceTypeDlgRemoveText" Value="removes zip, its settings and its temporary files." />
+  <String Id="MaintenanceTypeDlgRepairText" Value="fixes missing or damaged files." />
+  <String Id="MaintenanceWelcomeDlg_Title" Value="[ProductName] setup" />
+  <String Id="MaintenanceWelcomeDlgDescription" Value="click next to repair or remove it." />
+  <String Id="MaintenanceWelcomeDlgTitle" Value="{\WixUI_Font_Bigger}zip is installed" />
+  <String Id="MsiRMFilesInUse_Title" Value="[ProductName] setup" />
+  <String Id="MsiRMFilesInUseText" Value="these programs are using files that need to change." />
+  <String Id="MsiRMFilesInUseDescription" Value="some files are in use." />
+  <String Id="MsiRMFilesInUseTitle" Value="{\WixUI_Font_Title}files in use" />
+  <String Id="MsiRMFilesInUseUseRM" Value="&amp;close them and open them again after." />
+  <String Id="MsiRMFilesInUseDontUseRM" Value="&amp;leave them open. windows will need a restart." />
+  <String Id="OutOfDiskDlg_Title" Value="[ProductName] setup" />
+  <String Id="OutOfDiskDlgText" Value="the highlighted volumes do not have enough disk space available for the currently selected features. you can remove some files from the highlighted volumes, install fewer features, or select a different destination drive." />
+  <String Id="OutOfDiskDlgDescription" Value="disk space required for the installation exceeds available disk space." />
+  <String Id="OutOfDiskDlgTitle" Value="{\WixUI_Font_Title}out of disk space" />
+  <String Id="OutOfRbDiskDlg_Title" Value="[ProductName] setup" />
+  <String Id="OutOfRbDiskDlgText" Value="the highlighted volumes do not have enough disk space available for the currently selected features. you can remove some files from the highlighted volumes, install fewer features, or select a different destination drive." />
+  <String Id="OutOfRbDiskDlgDescription" Value="disk space required for the installation exceeds available disk space." />
+  <String Id="OutOfRbDiskDlgTitle" Value="{\WixUI_Font_Title}out of disk space" />
+  <String Id="OutOfRbDiskDlgText2" Value="alternatively, you may choose to disable the installer's rollback functionality. disabling rollback prevents the installer from restoring your computer's original state should the installation be interrupted in any way. click yes if you wish to take the risk of disabling rollback." />
+  <String Id="PrepareDlg_Title" Value="[ProductName] setup" />
+  <String Id="PrepareDlgDescription" Value="getting ready..." />
+  <String Id="PrepareDlgTitle" Value="{\WixUI_Font_Bigger}zip setup" />
+  <String Id="ProgressDlg_Title" Value="[ProductName] setup" />
+  <String Id="ProgressDlgTextInstalling" Value="this can take a minute." />
+  <String Id="ProgressDlgTitleInstalling" Value="{\WixUI_Font_Title}installing [ProductName]" />
+  <String Id="ProgressDlgTextChanging" Value="this can take a minute." />
+  <String Id="ProgressDlgTitleChanging" Value="{\WixUI_Font_Title}changing [ProductName]" />
+  <String Id="ProgressDlgTextRepairing" Value="this can take a minute." />
+  <String Id="ProgressDlgTitleRepairing" Value="{\WixUI_Font_Title}repairing [ProductName]" />
+  <String Id="ProgressDlgTextRemoving" Value="this can take a minute." />
+  <String Id="ProgressDlgTitleRemoving" Value="{\WixUI_Font_Title}removing [ProductName]" />
+  <String Id="ProgressDlgTextUpdating" Value="this can take a minute." />
+  <String Id="ProgressDlgTitleUpdating" Value="{\WixUI_Font_Title}updating [ProductName]" />
+  <String Id="ProgressDlgProgressBar" Value="progress done" />
+  <String Id="ProgressDlgStatusLabel" Value="status:" />
+  <String Id="ResumeDlg_Title" Value="[ProductName] setup" />
+  <String Id="ResumeDlgInstall" Value="&amp;install" />
+  <String Id="ResumeDlgDescription" Value="click install to continue." />
+  <String Id="ResumeDlgTitle" Value="{\WixUI_Font_Bigger}continue installing" />
+  <String Id="UserExit_Title" Value="[ProductName] setup" />
+  <String Id="UserExitTitle" Value="{\WixUI_Font_Bigger}canceled" />
+  <String Id="UserExitDescription1" Value="nothing was changed." />
+  <String Id="UserExitDescription2" Value="click finish to close this window." />
+  <String Id="VerifyReadyDlg_Title" Value="[ProductName] setup" />
+  <String Id="VerifyReadyDlgInstall" Value="&amp;install" />
+  <String Id="VerifyReadyDlgInstallText" Value="click install to start." />
+  <String Id="VerifyReadyDlgInstallTitle" Value="{\WixUI_Font_Title}ready to install" />
+  <String Id="VerifyReadyDlgChange" Value="&amp;change" />
+  <String Id="VerifyReadyDlgChangeText" Value="click change to start." />
+  <String Id="VerifyReadyDlgChangeTitle" Value="{\WixUI_Font_Title}ready to change" />
+  <String Id="VerifyReadyDlgRepair" Value="re&amp;pair" />
+  <String Id="VerifyReadyDlgRepairText" Value="click repair to start." />
+  <String Id="VerifyReadyDlgRepairTitle" Value="{\WixUI_Font_Title}ready to repair" />
+  <String Id="VerifyReadyDlgRemove" Value="&amp;remove" />
+  <String Id="VerifyReadyDlgRemoveText" Value="this also deletes the settings and temporary files." />
+  <String Id="VerifyReadyDlgRemoveTitle" Value="{\WixUI_Font_Title}ready to remove" />
+  <String Id="VerifyReadyDlgUpdate" Value="&amp;update" />
+  <String Id="VerifyReadyDlgUpdateText" Value="click update to start." />
+  <String Id="VerifyReadyDlgUpdateTitle" Value="{\WixUI_Font_Title}ready to update" />
+  <String Id="WaitForCostingDlg_Title" Value="[ProductName] setup" />
+  <String Id="WaitForCostingDlgReturn" Value="&amp;return" />
+  <String Id="WaitForCostingDlgText" Value="please wait while the installer finishes determining your disk space requirements." />
+  <String Id="WaitForCostingDlgIconTooltip" Value="exclamation icon" />
+  <String Id="WelcomeDlg_Title" Value="[ProductName] setup" />
+  <String Id="WelcomeDlgDescription" Value="click next to continue." />
+  <String Id="WelcomeDlgTitle" Value="{\WixUI_Font_Bigger}install zip" />
+  <String Id="ProgressTextInstallValidate" Value="validating install" />
+  <String Id="ProgressTextInstallFiles" Value="copying new files" />
+  <String Id="ProgressTextFileCost" Value="computing space requirements" />
+  <String Id="ProgressTextCostInitialize" Value="computing space requirements" />
+  <String Id="ProgressTextCostFinalize" Value="computing space requirements" />
+  <String Id="ProgressTextCreateShortcuts" Value="creating shortcuts" />
+  <String Id="ProgressTextPublishFeatures" Value="publishing product features" />
+  <String Id="ProgressTextPublishProduct" Value="publishing product information" />
+  <String Id="ProgressTextAppSearch" Value="searching for installed applications" />
+  <String Id="ProgressTextCreateFolders" Value="creating folders" />
+  <String Id="ProgressTextFindRelatedProducts" Value="searching for related applications" />
+  <String Id="ProgressTextLaunchConditions" Value="evaluating launch conditions" />
+  <String Id="ProgressTextMigrateFeatureStates" Value="migrating feature states from related applications" />
+  <String Id="ProgressTextProcessComponents" Value="updating component registration" />
+  <String Id="ProgressTextRegisterProduct" Value="registering product" />
+  <String Id="ProgressTextRegisterUser" Value="registering user" />
+  <String Id="ProgressTextRemoveExistingProducts" Value="removing applications" />
+  <String Id="ProgressTextRemoveFiles" Value="removing files" />
+  <String Id="ProgressTextRemoveFolders" Value="removing folders" />
+  <String Id="ProgressTextRemoveRegistryValues" Value="removing system registry values" />
+  <String Id="ProgressTextRemoveShortcuts" Value="removing shortcuts" />
+  <String Id="ProgressTextUnpublishFeatures" Value="unpublishing product features" />
+  <String Id="ProgressTextWriteRegistryValues" Value="writing system registry values" />
+  <String Id="ProgressTextGenerateScript" Value="generating script operations for action:" />
+  <String Id="ProgressTextRollback" Value="rolling back action:" />
+  <String Id="ProgressTextRollbackCleanup" Value="removing backup files" />
+  <String Id="ProgressTextUnpublishProduct" Value="unpublishing product information" />
+</WixLocalization>

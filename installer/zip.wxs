@@ -1,0 +1,85 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="zip" Manufacturer="zip" Version="$(Version)" Scope="perUser"
+           UpgradeCode="6B1F5C7E-3A42-4D8E-9B0A-2F7D5E1C9A31" Language="1033">
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="a newer version of zip is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Icon Id="AppIcon" SourceFile="$(IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="zip" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(PublishDir)\**" />
+    </ComponentGroup>
+
+    <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder">
+      <Shortcut Id="AppShortcut" Name="zip" Target="[INSTALLFOLDER]zip.exe" WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut Id="UninstallShortcut" Name="uninstall zip" Target="[INSTALLFOLDER]uninstall zip.exe" WorkingDirectory="INSTALLFOLDER" />
+      <RegistryValue Root="HKCU" Key="Software\zip" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      <RegistryValue Root="HKCU" Key="Software\zip" Name="Folder" Value="[INSTALLFOLDER]" Type="string" />
+    </Component>
+
+    <Component Id="FileAssociations" Directory="INSTALLFOLDER">
+      <RegistryValue Root="HKCU" Key="Software\Classes\zip.Media" Value="video or audio file" Type="string" KeyPath="yes" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\zip.Media\DefaultIcon" Value="[INSTALLFOLDER]zip.exe,0" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\zip.Media\shell\open\command" Value="&quot;[INSTALLFOLDER]zip.exe&quot; &quot;%1&quot;" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\zip\Capabilities" Name="ApplicationName" Value="zip" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\zip\Capabilities" Name="ApplicationDescription" Value="trim and cut videos" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\RegisteredApplications" Name="zip" Value="Software\zip\Capabilities" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\zip.Project" Value="zip project" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\zip.Project\DefaultIcon" Value="[INSTALLFOLDER]zip.exe,0" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\zip.Project\shell\open\command" Value="&quot;[INSTALLFOLDER]zip.exe&quot; &quot;%1&quot;" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\.zipproj" Value="zip.Project" Type="string" />
+      <?foreach ext in mp4;mkv;mov;avi;webm;m4v;ts;mts;wmv;flv;mp3;m4a;wav;flac?>
+      <RegistryValue Root="HKCU" Key="Software\zip\Capabilities\FileAssociations" Name=".$(ext)" Value="zip.Media" Type="string" />
+      <RegistryValue Root="HKCU" Key="Software\Classes\.$(ext)\OpenWithProgids" Name="zip.Media" Value="" Type="string" />
+      <?endforeach?>
+    </Component>
+
+    <Property Id="INSTALLFOLDER">
+      <RegistrySearch Id="LastFolder" Root="HKCU" Key="Software\zip" Name="Folder" Type="raw" />
+    </Property>
+    <Property Id="FFMPEGFOUND">
+      <RegistrySearch Id="FfmpegFoundSearch" Root="HKCU" Key="Software\zip\Setup" Name="FfmpegFound" Type="raw" />
+    </Property>
+    <Property Id="CMDEXE" Value="cmd.exe" />
+    <CustomAction Id="DetectFfmpeg" Property="CMDEXE" Return="ignore"
+        ExeCommand="/c where ffmpeg.exe &gt;nul 2&gt;nul &amp;&amp; reg add HKCU\Software\zip\Setup /v FfmpegFound /t REG_DWORD /d 1 /f || reg delete HKCU\Software\zip\Setup /v FfmpegFound /f" />
+    <CustomAction Id="CleanupDetect" Property="CMDEXE" Return="ignore"
+        ExeCommand="/c reg delete HKCU\Software\zip\Setup /f" />
+    <CustomAction Id="InstallFfmpeg" Directory="INSTALLFOLDER" Return="ignore"
+        ExeCommand="&quot;[SystemFolder]cmd.exe&quot; /c start &quot;installing ffmpeg&quot; cmd /k winget install -e --id Gyan.FFmpeg --accept-package-agreements --accept-source-agreements" />
+    <SetProperty Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="install ffmpeg now (it wasn't found on this pc and is needed to cut videos)"
+        Action="SetFfmpegCheckboxText" After="AppSearch" Sequence="ui" Condition="NOT FFMPEGFOUND AND NOT Installed" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <CustomAction Id="CleanUp" Directory="INSTALLFOLDER" Execute="deferred" Return="ignore" ExeCommand="&quot;[INSTALLFOLDER]uninstall zip.exe&quot; --clean" />
+    <InstallExecuteSequence>
+      <Custom Action="CleanUp" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+    <InstallUISequence>
+      <Custom Action="DetectFfmpeg" Before="AppSearch" Condition="NOT Installed" />
+      <Custom Action="CleanupDetect" After="AppSearch" Condition="NOT Installed" />
+    </InstallUISequence>
+
+    <Feature Id="Main" Title="zip" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="FileAssociations" />
+    </Feature>
+
+    <WixVariable Id="WixUIDialogBmp" Value="dialog.bmp" />
+    <WixVariable Id="WixUIBannerBmp" Value="banner.bmp" />
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <UI>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2" Condition="NOT Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="InstallFfmpeg" Order="999"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT AND NOT Installed" />
+    </UI>
+  </Package>
+</Wix>
